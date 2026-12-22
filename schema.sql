@@ -1,24 +1,24 @@
 PRAGMA foreign_keys = ON;
-CREATE TABLE body_weight_entries (
+CREATE TABLE IF NOT EXISTS body_weight_entries (
     id        INTEGER PRIMARY KEY,
     date      TEXT NOT NULL,
     weight_kg REAL NOT NULL,
     note      TEXT
 );
 
-CREATE TABLE workout_sessions (
+CREATE TABLE IF NOT EXISTS workout_sessions (
     id          INTEGER PRIMARY KEY,
     date        TEXT NOT NULL,
     note        TEXT
 );
 
-CREATE TABLE exercises (
+CREATE TABLE IF NOT EXISTS exercises (
     id          INTEGER PRIMARY KEY,
     name        TEXT NOT NULL UNIQUE,
     category    TEXT NOT NULL UNIQUE
 );
 
-CREATE TABLE sets (
+CREATE TABLE IF NOT EXISTS sets (
     id          INTEGER PRIMARY KEY,
     session_id  INTEGER NOT NULL,
     exercise_id INTEGER NOT NULL,
