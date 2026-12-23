@@ -83,3 +83,45 @@ def delete_body_weight_entry(entry_id, db_path=DEFAULT_DB):
         )
         # A missing ID leaves the table unchanged and reports False.
         return cursor.rowcount == 1
+
+
+def add_exercise(name, category, db_path=DEFAULT_DB):
+    """Store an exercise and return its ID."""
+    with closing(get_connection(db_path)) as conn, conn:
+        cursor = conn.execute(
+            "INSERT INTO exercises (name, category) VALUES (?, ?)",
+            (name, category),
+        )
+        return cursor.lastrowid
+
+
+def list_exercises(db_path=DEFAULT_DB):
+    """Return exercise rows in alphabetical order by name."""
+    with closing(get_connection(db_path)) as conn:
+        return conn.execute(
+            "SELECT id, name, category FROM exercises ORDER BY name COLLATE NOCASE, id"
+        ).fetchall()
+
+
+def edit_exercise(exercise_id, *, name=None, category=None, db_path=DEFAULT_DB):
+    """Update supplied fields by ID and return whether the exercise exists."""
+    with closing(get_connection(db_path)) as conn, conn:
+        # Both columns are required. None keeps the field's current value.
+        cursor = conn.execute(
+            """
+            UPDATE exercises
+            SET name = COALESCE(?, name),
+                category = COALESCE(?, category)
+            WHERE id = ?
+            """,
+            (name, category, exercise_id),
+        )
+        return cursor.rowcount == 1
+
+
+def delete_exercise(exercise_id, db_path=DEFAULT_DB):
+    """Delete an exercise by ID and return whether a row was removed."""
+    with closing(get_connection(db_path)) as conn, conn:
+        # SQLite rejects deletion if a workout set references this exercise.
+        cursor = conn.execute("DELETE FROM exercises WHERE id = ?", (exercise_id,))
+        return cursor.rowcount == 1
