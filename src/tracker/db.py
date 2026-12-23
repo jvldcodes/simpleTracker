@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 DEFAULT_DB = "tracker.db" #we use these constants to get the db file and the schema file for the functions
@@ -20,3 +21,46 @@ def init_db(db_path=DEFAULT_DB):
 #we can test these two functions by running them in a simple python command and an sqlite3 command to show the tables created:
 # PYTHONPATH=src python -c "from tracker import db; db.init_db('test.db'); db.init_db('test.db')"
 # sqlite3 test.db ".tables"
+
+
+_UNCHANGED_NOTE = object()
+
+
+def add_body_weight_entry(date, weight_kg, note=None, db_path=DEFAULT_DB):
+    """Store a weight in kilograms for a YYYY-MM-DD date and return its ID."""
+    with closing(get_connection(db_path)) as conn, conn:
+        cursor = conn.execute(
+            "INSERT INTO body_weight_entries (date, weight_kg, note) VALUES (?, ?, ?)",
+            (date, weight_kg, note),
+        )
+        return cursor.lastrowid
+
+
+def list_body_weight_entries(db_path=DEFAULT_DB):
+    """Return all entries newest first, with higher IDs first on the same date."""
+    with closing(get_connection(db_path)) as conn:
+        return conn.execute(
+            "SELECT id, date, weight_kg, note FROM body_weight_entries ORDER BY date DESC, id DESC"
+        ).fetchall()
+
+
+def edit_body_weight_entry(
+    entry_id, *, date=None, weight_kg=None, note=_UNCHANGED_NOTE, db_path=DEFAULT_DB
+):
+    """Update supplied fields by ID and return whether the entry exists.
+
+    Pass None for note to clear it. Use YYYY-MM-DD when changing the date.
+    """
+    change_note = note is not _UNCHANGED_NOTE
+    with closing(get_connection(db_path)) as conn, conn:
+        cursor = conn.execute(
+            """
+            UPDATE body_weight_entries
+            SET date = COALESCE(?, date),
+                weight_kg = COALESCE(?, weight_kg),
+                note = CASE WHEN ? THEN ? ELSE note END
+            WHERE id = ?
+            """,
+            (date, weight_kg, change_note, note if change_note else None, entry_id),
+        )
+        return cursor.rowcount == 1
