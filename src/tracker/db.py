@@ -23,12 +23,15 @@ def init_db(db_path=DEFAULT_DB):
 # sqlite3 test.db ".tables"
 
 
+# An omitted note keeps its current value. An explicit None clears it to SQL NULL.
 _UNCHANGED_NOTE = object()
 
 
 def add_body_weight_entry(date, weight_kg, note=None, db_path=DEFAULT_DB):
     """Store a weight in kilograms for a YYYY-MM-DD date and return its ID."""
+    # The connection context commits or rolls back. closing() then releases the connection.
     with closing(get_connection(db_path)) as conn, conn:
+        # Bind values as parameters so note text is passed to SQLite as data.
         cursor = conn.execute(
             "INSERT INTO body_weight_entries (date, weight_kg, note) VALUES (?, ?, ?)",
             (date, weight_kg, note),
@@ -39,6 +42,8 @@ def add_body_weight_entry(date, weight_kg, note=None, db_path=DEFAULT_DB):
 def list_body_weight_entries(db_path=DEFAULT_DB):
     """Return all entries newest first, with higher IDs first on the same date."""
     with closing(get_connection(db_path)) as conn:
+        # ISO dates sort chronologically as text. IDs break ties between same-day entries.
+        # Fetch the rows before closing the connection so callers can use them afterward.
         return conn.execute(
             "SELECT id, date, weight_kg, note FROM body_weight_entries ORDER BY date DESC, id DESC"
         ).fetchall()
@@ -53,6 +58,8 @@ def edit_body_weight_entry(
     """
     change_note = note is not _UNCHANGED_NOTE
     with closing(get_connection(db_path)) as conn, conn:
+        # COALESCE preserves omitted dates and weights. CASE lets an explicit None clear a note.
+        # Updating in one statement keeps omitted fields current without a separate read.
         cursor = conn.execute(
             """
             UPDATE body_weight_entries
@@ -63,4 +70,16 @@ def edit_body_weight_entry(
             """,
             (date, weight_kg, change_note, note if change_note else None, entry_id),
         )
+        return cursor.rowcount == 1
+
+
+def delete_body_weight_entry(entry_id, db_path=DEFAULT_DB):
+    """Delete the entry with this ID and return whether a row was removed."""
+    with closing(get_connection(db_path)) as conn, conn:
+        # The ID is the primary key, so the delete can affect at most one entry.
+        cursor = conn.execute(
+            "DELETE FROM body_weight_entries WHERE id = ?",
+            (entry_id,),
+        )
+        # A missing ID leaves the table unchanged and reports False.
         return cursor.rowcount == 1
