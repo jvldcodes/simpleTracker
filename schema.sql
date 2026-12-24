@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS workout_sessions (
 CREATE TABLE IF NOT EXISTS exercises (
     id          INTEGER PRIMARY KEY,
     name        TEXT NOT NULL UNIQUE,
-    category    TEXT NOT NULL UNIQUE
+    category    TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS sets (

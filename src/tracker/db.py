@@ -1,5 +1,7 @@
 import sqlite3
 from contextlib import closing
+from datetime import date
+from math import isfinite
 from pathlib import Path
 
 DEFAULT_DB = "tracker.db" #we use these constants to get the db file and the schema file for the functions
@@ -125,3 +127,74 @@ def delete_exercise(exercise_id, db_path=DEFAULT_DB):
         # SQLite rejects deletion if a workout set references this exercise.
         cursor = conn.execute("DELETE FROM exercises WHERE id = ?", (exercise_id,))
         return cursor.rowcount == 1
+
+
+def start_workout(workout_date=None, note=None, db_path=DEFAULT_DB):
+    """Create a workout session for a YYYY-MM-DD date and return its ID."""
+    if workout_date is None:
+        workout_date = date.today().isoformat()
+    try:
+        parsed_date = date.fromisoformat(workout_date)
+    except ValueError:
+        raise ValueError("Enter a valid workout date in YYYY-MM-DD format.") from None
+    if workout_date != parsed_date.isoformat():
+        raise ValueError("Enter the workout date in YYYY-MM-DD format.")
+
+    with closing(get_connection(db_path)) as conn, conn:
+        cursor = conn.execute(
+            "INSERT INTO workout_sessions (date, note) VALUES (?, ?)",
+            (workout_date, note),
+        )
+        return cursor.lastrowid
+
+
+def list_workout_sessions(db_path=DEFAULT_DB) -> list[sqlite3.Row]:
+    """Return saved sessions with the newest workout dates first."""
+    with closing(get_connection(db_path)) as conn:
+        return conn.execute(
+            "SELECT id, date, note FROM workout_sessions ORDER BY date DESC, id DESC"
+        ).fetchall()
+
+
+def get_workout_session(session_id, db_path=DEFAULT_DB) -> sqlite3.Row | None:
+    """Return the session row, or None if the ID is unknown."""
+    with closing(get_connection(db_path)) as conn:
+        return conn.execute(
+            "SELECT id, date, note FROM workout_sessions WHERE id = ?", (session_id,)
+        ).fetchone()
+
+
+def get_workout_details(session_id, db_path=DEFAULT_DB) -> list[sqlite3.Row]:
+    """Return the session and its sets, with a session row even if it has no sets."""
+    with closing(get_connection(db_path)) as conn:
+        return conn.execute(
+            """
+            SELECT session.id, session.date, session.note,
+                   logged_set.id AS set_id, exercise.name AS exercise_name,
+                   logged_set.reps, logged_set.weight
+            FROM workout_sessions AS session
+            LEFT JOIN sets AS logged_set ON logged_set.session_id = session.id
+            LEFT JOIN exercises AS exercise ON exercise.id = logged_set.exercise_id
+            WHERE session.id = ?
+            ORDER BY logged_set.id
+            """,
+            (session_id,),
+        ).fetchall()
+
+
+def log_workout_sets(session_id, exercise_id, sets, db_path=DEFAULT_DB):
+    """Save an exercise's (reps, weight_kg) pairs and return the number saved."""
+    rows = []
+    for reps, weight_kg in sets:
+        if type(reps) is not int or not 0 < reps < 2**63:
+            raise ValueError("Reps must be a positive whole number that fits in SQLite.")
+        if weight_kg is not None and (not isfinite(weight_kg) or weight_kg < 0):
+            raise ValueError("Weight must be a finite number of kilograms or blank.")
+        rows.append((session_id, exercise_id, reps, weight_kg))
+
+    with closing(get_connection(db_path)) as conn, conn:
+        cursor = conn.executemany(
+            "INSERT INTO sets (session_id, exercise_id, reps, weight) VALUES (?, ?, ?, ?)",
+            rows,
+        )
+        return cursor.rowcount
