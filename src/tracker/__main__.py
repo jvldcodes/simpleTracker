@@ -162,6 +162,37 @@ def list_workout(args: argparse.Namespace, parser: argparse.ArgumentParser) -> i
     return 0
 
 
+def personal_record(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    db.init_db()
+    record = db.get_exercise_weight_record(args.exercise_name)
+    if record is None:
+        parser.error(f"No exercise named {args.exercise_name!r}.")
+
+    name = record["exercise_name"]
+    if record["weight"] is None:
+        print(f"No weighted sets logged for {name} yet.")
+        return 0
+
+    reps = record["reps"]
+    rep_label = "rep" if reps == 1 else "reps"
+    print(
+        f"{name} — {record['weight']} kg × {reps} {rep_label} "
+        f"(workout {record['session_id']}, {record['date']})"
+    )
+    return 0
+
+
+def weekly_volume(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    db.init_db()
+    name = args.exercise_name.strip()
+    volume = db.get_exercise_weekly_volume(name)
+    if volume is None:
+        parser.error(f"No exercise named {name!r}.")
+
+    print(f"{name} — last 7 days: {volume} kg·reps")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Log workouts in simpleTracker.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -175,6 +206,12 @@ def main() -> int:
     log = commands.add_parser("log-sets", help="Choose exercises and log sets for a workout.")
     log.add_argument("session_id", type=int, help="Workout ID printed by start-workout.")
     log.set_defaults(run=log_sets)
+    record = commands.add_parser("pr", help="Show an exercise's personal weight record.")
+    record.add_argument("exercise_name", help="Exercise name. Quote names with spaces.")
+    record.set_defaults(run=personal_record)
+    volume = commands.add_parser("volume", help="Show an exercise's volume over the last 7 days.")
+    volume.add_argument("exercise_name", help="Exercise name. Quote names with spaces.")
+    volume.set_defaults(run=weekly_volume)
     args = parser.parse_args()
     return args.run(args, parser)
 

@@ -1,6 +1,6 @@
 import sqlite3
 from contextlib import closing
-from datetime import date
+from datetime import date, timedelta
 from math import isfinite
 from pathlib import Path
 
@@ -180,6 +180,55 @@ def get_workout_details(session_id, db_path=DEFAULT_DB) -> list[sqlite3.Row]:
             """,
             (session_id,),
         ).fetchall()
+
+
+def get_exercise_weight_record(exercise_name, db_path=DEFAULT_DB) -> sqlite3.Row | None:
+    """Return an exercise's heaviest weighted set, or a row with no weight yet."""
+    name = exercise_name.strip()
+    with closing(get_connection(db_path)) as conn:
+        return conn.execute(
+            """
+            SELECT exercise.name AS exercise_name, logged_set.weight, logged_set.reps,
+                   session.id AS session_id, session.date
+            FROM exercises AS exercise
+            LEFT JOIN sets AS logged_set
+                ON logged_set.exercise_id = exercise.id AND logged_set.weight IS NOT NULL
+            LEFT JOIN workout_sessions AS session ON session.id = logged_set.session_id
+            WHERE exercise.name = ? COLLATE NOCASE
+            ORDER BY (exercise.name = ?) DESC, exercise.id, logged_set.weight DESC,
+                     logged_set.reps DESC, session.date DESC, logged_set.id DESC
+            LIMIT 1
+            """,
+            (name, name),
+        ).fetchone()
+
+
+def get_exercise_weekly_volume(
+    exercise_name: str, db_path=DEFAULT_DB, *, end_date: date | None = None
+) -> float | None:
+    """Return seven days of weighted volume, or None if the exercise is unknown."""
+    last_day = end_date if end_date is not None else date.today()
+    first_day = last_day - timedelta(days=6)
+    name = exercise_name.strip()
+
+    with closing(get_connection(db_path)) as conn:
+        row = conn.execute(
+            """
+            SELECT (
+                SELECT TOTAL(logged_set.weight * logged_set.reps)
+                FROM sets AS logged_set
+                JOIN workout_sessions AS session ON session.id = logged_set.session_id
+                WHERE logged_set.exercise_id = exercise.id
+                    AND session.date BETWEEN ? AND ?
+            ) AS volume
+            FROM exercises AS exercise
+            WHERE exercise.name = ? COLLATE NOCASE
+            ORDER BY (exercise.name = ?) DESC, exercise.id
+            LIMIT 1
+            """,
+            (first_day.isoformat(), last_day.isoformat(), name, name),
+        ).fetchone()
+    return None if row is None else row["volume"]
 
 
 def log_workout_sets(session_id, exercise_id, sets, db_path=DEFAULT_DB):
