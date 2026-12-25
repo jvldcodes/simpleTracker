@@ -193,6 +193,17 @@ def weekly_volume(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
     return 0
 
 
+def weight_trend(_args: argparse.Namespace, _parser: argparse.ArgumentParser) -> int:
+    db.init_db()
+    trend = db.get_body_weight_trend()
+    if trend is None:
+        print("No body weight entries in the last 7 days.")
+        return 0
+
+    print(f"7-day body weight trend: {trend:.2f} kg")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Log workouts in simpleTracker.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -212,6 +223,8 @@ def main() -> int:
     volume = commands.add_parser("volume", help="Show an exercise's volume over the last 7 days.")
     volume.add_argument("exercise_name", help="Exercise name. Quote names with spaces.")
     volume.set_defaults(run=weekly_volume)
+    trend = commands.add_parser("weight-trend", help="Show the seven-day average body weight.")
+    trend.set_defaults(run=weight_trend)
     args = parser.parse_args()
     return args.run(args, parser)
 

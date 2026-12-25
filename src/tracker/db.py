@@ -51,6 +51,27 @@ def list_body_weight_entries(db_path=DEFAULT_DB):
         ).fetchall()
 
 
+def get_body_weight_trend(db_path=DEFAULT_DB, *, end_date: date | None = None) -> float | None:
+    """Average the daily body weights over seven days, or return None if no days were logged."""
+    last_day = end_date if end_date is not None else date.today()
+    first_day = last_day - timedelta(days=6)
+
+    with closing(get_connection(db_path)) as conn:
+        row = conn.execute(
+            """
+            SELECT AVG(daily_weight_kg) AS trend_kg
+            FROM (
+                SELECT AVG(weight_kg) AS daily_weight_kg
+                FROM body_weight_entries
+                WHERE date BETWEEN ? AND ?
+                GROUP BY date
+            )
+            """,
+            (first_day.isoformat(), last_day.isoformat()),
+        ).fetchone()
+    return None if row is None else row["trend_kg"]
+
+
 def edit_body_weight_entry(
     entry_id, *, date=None, weight_kg=None, note=_UNCHANGED_NOTE, db_path=DEFAULT_DB
 ):
