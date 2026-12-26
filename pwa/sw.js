@@ -1,7 +1,7 @@
 const cachePrefix = "simpletracker-pwa-";
-const cacheName = `${cachePrefix}v2`;
+const cacheName = `${cachePrefix}v3`;
 const assets = [
-  "./index.html", "./style.css?v=2", "./app.js", "./storage.js", "./manifest.webmanifest?v=2",
+  "./index.html", "./style.css?v=3", "./app.js?v=3", "./storage.js?v=3", "./manifest.webmanifest?v=2",
   "./icons/icon-192.png?v=2", "./icons/icon-512.png?v=2",
 ];
 const assetUrls = new Set(assets.map(path => new URL(path, self.registration.scope).href));
