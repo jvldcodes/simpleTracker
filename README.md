@@ -32,6 +32,27 @@ the command and pass its path:
 simpletracker --db /path/to/tracker.db list-workouts
 ```
 
+## Preview the offline workout web app
+
+From the project root:
+
+```bash
+python -m http.server 8000 --bind 127.0.0.1 --directory pwa
+```
+
+Open <http://127.0.0.1:8000>. Once the screen says **Offline ready**, you can
+disconnect, log a workout, and reload the screen. The app saves sets as you log
+them and reopens an unfinished workout. Selecting an exercise fills in its last
+logged reps and weight.
+
+To try it on a phone, serve the `pwa/` directory over HTTPS. Open it once while
+connected, then install it from the browser. In Safari on iPhone, use **Add to
+Home Screen**. In Chrome on Android, use **Install app** or **Add to Home screen**
+in the browser menu.
+
+Workouts stay in browser storage on that device. The web app and desktop CLI
+have separate databases. Clearing site data removes the web app's workouts.
+
 v1 feature list:
 - Log workout: Date, exercises, reps x weight
 - Bodweight log: Date, weight and note
