@@ -154,3 +154,44 @@ def test_body_weight_trend_averages_days_with_entries(db_path):
 
     assert db.get_body_weight_trend(db_path, end_date=date(2026, 1, 3)) == 78
     assert db.get_body_weight_trend(db_path, end_date=date(2026, 1, 11)) is None
+
+
+def test_exercise_history_keeps_workouts_separate_and_sorts_by_date(db_path):
+    squat = db.add_exercise("Squat", "Legs", db_path)
+    bench = db.add_exercise("Bench Press", "Push", db_path)
+    latest = db.start_workout("2026-12-26", db_path=db_path)
+    older = db.start_workout("2026-12-25", db_path=db_path)
+    same_day = db.start_workout("2026-12-26", db_path=db_path)
+    db.log_workout_sets(latest, squat, [(8, 60), (6, 65)], db_path)
+    db.log_workout_sets(older, squat, [(10, 55)], db_path)
+    db.log_workout_sets(same_day, squat, [(9, None)], db_path)
+
+    history = db.get_exercise_history("  squat  ", db_path)
+    assert [row["session_id"] for row in history] == [same_day, latest, latest, older]
+    assert [row["reps"] for row in history] == [9, 8, 6, 10]
+    assert db.get_exercise_history("Bench Press", db_path)[0]["exercise_id"] == bench
+    assert db.get_exercise_history("Bench Press", db_path)[0]["set_id"] is None
+    assert db.get_exercise_history("Unknown", db_path) == []
+
+
+def test_edit_workout_set_preserves_omitted_fields_and_supports_bodyweight(db_path):
+    squat = db.add_exercise("Squat", "Legs", db_path)
+    session = db.start_workout("2026-12-26", db_path=db_path)
+    db.log_workout_sets(session, squat, [(8, 60)], db_path)
+    set_id = db.get_workout_details(session, db_path)[0]["set_id"]
+
+    assert db.edit_workout_set(set_id, reps=10, db_path=db_path)
+    row = db.get_workout_details(session, db_path)[0]
+    assert (row["reps"], row["weight"]) == (10, 60)
+
+    with pytest.raises(ValueError, match="Weight"):
+        db.edit_workout_set(set_id, reps=6, weight_kg=float("inf"), db_path=db_path)
+    with pytest.raises(ValueError, match="Reps"):
+        db.edit_workout_set(set_id, reps=0, db_path=db_path)
+
+    assert db.edit_workout_set(set_id, bodyweight=True, db_path=db_path)
+    row = db.get_workout_details(session, db_path)[0]
+    assert (row["reps"], row["weight"]) == (10, None)
+    assert db.edit_workout_set(set_id, weight_kg=0, db_path=db_path)
+    assert db.get_workout_details(session, db_path)[0]["weight"] == 0
+    assert not db.edit_workout_set(set_id + 1, reps=8, db_path=db_path)

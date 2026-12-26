@@ -203,6 +203,30 @@ def get_workout_details(session_id, db_path=DEFAULT_DB) -> list[sqlite3.Row]:
         ).fetchall()
 
 
+def get_exercise_history(exercise_name: str, db_path=DEFAULT_DB) -> list[sqlite3.Row]:
+    """Return an exercise's sets in workout order, including an entry if it has none."""
+    name = exercise_name.strip()
+    with closing(get_connection(db_path)) as conn:
+        return conn.execute(
+            """
+            SELECT exercise.id AS exercise_id, exercise.name, exercise.category,
+                   session.id AS session_id, session.date,
+                   logged_set.id AS set_id, logged_set.reps, logged_set.weight
+            FROM exercises AS exercise
+            LEFT JOIN sets AS logged_set ON logged_set.exercise_id = exercise.id
+            LEFT JOIN workout_sessions AS session ON session.id = logged_set.session_id
+            WHERE exercise.id = (
+                SELECT id FROM exercises
+                WHERE name = ? COLLATE NOCASE
+                ORDER BY (name = ?) DESC, id
+                LIMIT 1
+            )
+            ORDER BY session.date DESC, session.id DESC, logged_set.id
+            """,
+            (name, name),
+        ).fetchall()
+
+
 def get_exercise_weight_record(exercise_name, db_path=DEFAULT_DB) -> sqlite3.Row | None:
     """Return an exercise's heaviest weighted set, or a row with no weight yet."""
     name = exercise_name.strip()
@@ -252,14 +276,22 @@ def get_exercise_weekly_volume(
     return None if row is None else row["volume"]
 
 
+def _validate_set_reps(reps):
+    if type(reps) is not int or not 0 < reps < 2**63:
+        raise ValueError("Reps must be a positive whole number that fits in SQLite.")
+
+
+def _validate_set_weight(weight_kg):
+    if weight_kg is not None and (not isfinite(weight_kg) or weight_kg < 0):
+        raise ValueError("Weight must be a finite number of kilograms or blank.")
+
+
 def log_workout_sets(session_id, exercise_id, sets, db_path=DEFAULT_DB):
     """Save an exercise's (reps, weight_kg) pairs and return the number saved."""
     rows = []
     for reps, weight_kg in sets:
-        if type(reps) is not int or not 0 < reps < 2**63:
-            raise ValueError("Reps must be a positive whole number that fits in SQLite.")
-        if weight_kg is not None and (not isfinite(weight_kg) or weight_kg < 0):
-            raise ValueError("Weight must be a finite number of kilograms or blank.")
+        _validate_set_reps(reps)
+        _validate_set_weight(weight_kg)
         rows.append((session_id, exercise_id, reps, weight_kg))
 
     with closing(get_connection(db_path)) as conn, conn:
@@ -268,3 +300,41 @@ def log_workout_sets(session_id, exercise_id, sets, db_path=DEFAULT_DB):
             rows,
         )
         return cursor.rowcount
+
+
+def edit_workout_set(
+    set_id: int, *, reps: int | None = None, weight_kg: float | None = None,
+    bodyweight: bool = False, db_path=DEFAULT_DB
+) -> bool:
+    """Update the supplied fields and return whether the set exists."""
+    if reps is not None:
+        _validate_set_reps(reps)
+    _validate_set_weight(weight_kg)
+    if bodyweight and weight_kg is not None:
+        raise ValueError("Choose either a weight in kilograms or bodyweight.")
+
+    with closing(get_connection(db_path)) as conn, conn:
+        cursor = conn.execute(
+            """
+            UPDATE sets
+            SET reps = COALESCE(?, reps),
+                weight = CASE WHEN ? THEN NULL ELSE COALESCE(?, weight) END
+            WHERE id = ?
+            """,
+            (reps, bodyweight, weight_kg, set_id),
+        )
+        return cursor.rowcount == 1
+
+
+def delete_workout_set(set_id: int, db_path=DEFAULT_DB) -> bool:
+    """Delete the set and return whether it existed."""
+    with closing(get_connection(db_path)) as conn, conn:
+        cursor = conn.execute("DELETE FROM sets WHERE id = ?", (set_id,))
+        return cursor.rowcount == 1
+
+
+def delete_workout_session(session_id: int, db_path=DEFAULT_DB) -> bool:
+    """Delete a session and its sets through the existing foreign-key cascade."""
+    with closing(get_connection(db_path)) as conn, conn:
+        cursor = conn.execute("DELETE FROM workout_sessions WHERE id = ?", (session_id,))
+        return cursor.rowcount == 1
