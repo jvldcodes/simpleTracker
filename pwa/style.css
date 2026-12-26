@@ -187,3 +187,69 @@ th { font-size: .74rem; color: var(--muted); font-weight: 400; }
   .controls, .log { padding: 22px 0 24px; }
   .log { border-left: 0; border-top: 1px solid var(--line); }
 }
+
+.log-header, .editor-actions {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.log-header h2 { margin-bottom: 0; }
+.log-header { margin-bottom: 16px; }
+.log-header button, .row-action { min-height: 44px; font-size: .75rem; }
+.workout-note { margin-bottom: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.row-action {
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--signal);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.row-action:hover { color: var(--text); }
+.log td:last-child, .log th:last-child { width: 1%; padding-left: 4px; }
+
+.history { margin-top: -32px; margin-bottom: 48px; }
+.history summary { font-size: .9rem; font-weight: 700; }
+.history ul { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--line); }
+.history li { border-bottom: 1px solid var(--line); }
+.history button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-height: 48px;
+  text-align: left;
+  padding: 10px 8px;
+  border: 0;
+  background: var(--surface);
+  color: var(--text);
+}
+.history button[aria-current="true"], .history button:hover { background: var(--raised); }
+
+dialog {
+  width: min(100% - 32px, 440px);
+  max-height: calc(100dvh - 32px);
+  padding: 20px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+}
+dialog::backdrop { background: rgb(11 12 10 / 78%); }
+dialog h2 { margin-bottom: 6px; }
+dialog form { margin-top: 18px; }
+dialog fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+#workout-fields label[for="edit-note"] { margin-top: 14px; }
+dialog textarea {
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+.editor-actions { margin-top: 12px; }

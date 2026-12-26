@@ -45,6 +45,10 @@ disconnect, log a workout, and reload the screen. The app saves sets as you log
 them and reopens an unfinished workout. Selecting an exercise fills in its last
 logged reps and weight.
 
+Use **Edit** next to a set to change its exercise, reps, or weight, or to delete
+it. **Edit workout** lets you adjust the date and note or delete the workout
+and its sets. Open **Workout history** to make corrections to earlier sessions.
+
 To try it on a phone, serve the `pwa/` directory over HTTPS. Open it once while
 connected, then install it from the browser. In Safari on iPhone, use **Add to
 Home Screen**. In Chrome on Android, use **Install app** or **Add to Home screen**
