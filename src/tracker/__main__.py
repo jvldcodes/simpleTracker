@@ -3,11 +3,12 @@ import sqlite3
 from datetime import date
 from itertools import groupby
 from math import isfinite
+from pathlib import Path
 
 from tracker import db
 
 
-def create_workout(parser: argparse.ArgumentParser) -> int | None:
+def create_workout(db_path: Path, parser: argparse.ArgumentParser) -> int | None:
     today = date.today().isoformat()
     try:
         workout_date = input(f"Workout date [{today}]: ").strip() or today
@@ -16,9 +17,9 @@ def create_workout(parser: argparse.ArgumentParser) -> int | None:
         print("\nWorkout canceled.")
         return None
 
-    db.init_db()
+    db.init_db(db_path)
     try:
-        session_id = db.start_workout(workout_date, note)
+        session_id = db.start_workout(workout_date, note, db_path=db_path)
     except ValueError as error:
         parser.error(str(error))
 
@@ -26,31 +27,33 @@ def create_workout(parser: argparse.ArgumentParser) -> int | None:
     return session_id
 
 
-def start_workout(_args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    return 1 if create_workout(parser) is None else 0
+def start_workout(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    return 1 if create_workout(args.db, parser) is None else 0
 
 
-def log_workout(_args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    session_id = create_workout(parser)
+def log_workout(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    session_id = create_workout(args.db, parser)
     if session_id is None:
         return 1
-    return log_session_sets(session_id, parser)
+    return log_session_sets(session_id, args.db, parser)
 
 
 def log_weight(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if not isfinite(args.weight_kg) or args.weight_kg <= 0:
         parser.error("Enter a positive, finite weight in kilograms.")
     logged_date = args.date if args.date is not None else date.today()
-    db.init_db()
-    entry_id = db.add_body_weight_entry(logged_date.isoformat(), args.weight_kg, args.note)
+    db.init_db(args.db)
+    entry_id = db.add_body_weight_entry(
+        logged_date.isoformat(), args.weight_kg, args.note, db_path=args.db
+    )
     print(f"Logged {args.weight_kg} kg for {logged_date} (entry {entry_id}).")
     return 0
 
 
-def choose_exercise():
+def choose_exercise(db_path: Path):
     """Return the selected exercise ID and name, or None when finished."""
     while True:
-        exercises = db.list_exercises()
+        exercises = db.list_exercises(db_path=db_path)
         for number, exercise in enumerate(exercises, start=1):
             print(f"{number}. {exercise['name']} ({exercise['category']})")
 
@@ -71,7 +74,7 @@ def choose_exercise():
                 print("Enter an exercise category.")
                 continue
             try:
-                exercise_id = db.add_exercise(name, category)
+                exercise_id = db.add_exercise(name, category, db_path=db_path)
             except sqlite3.IntegrityError as error:
                 print(f"Could not add the exercise ({error}).")
                 continue
@@ -121,23 +124,25 @@ def read_sets():
 def log_sets(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if not 0 < args.session_id < 2**63:
         parser.error("Enter a valid workout ID.")
-    db.init_db()
-    session = db.get_workout_session(args.session_id)
+    db.init_db(args.db)
+    session = db.get_workout_session(args.session_id, db_path=args.db)
     if session is None:
         parser.error(f"Workout {args.session_id} does not exist. Run start-workout first.")
 
     print(f"Workout {session['id']} ({session['date']})")
-    return log_session_sets(session["id"], parser)
+    return log_session_sets(session["id"], args.db, parser)
 
 
-def log_session_sets(session_id: int, parser: argparse.ArgumentParser) -> int:
+def log_session_sets(session_id: int, db_path: Path, parser: argparse.ArgumentParser) -> int:
     try:
-        while (exercise := choose_exercise()) is not None:
+        while (exercise := choose_exercise(db_path)) is not None:
             exercise_id, name = exercise
             print(name)
             sets = read_sets()
             if sets:
-                count = db.log_workout_sets(session_id, exercise_id, sets)
+                count = db.log_workout_sets(
+                    session_id, exercise_id, sets, db_path=db_path
+                )
                 print(f"Saved {count} {'set' if count == 1 else 'sets'} for {name}.")
     except (EOFError, KeyboardInterrupt):
         print("\nSet logging canceled. Previously saved sets are still in the workout.")
@@ -147,9 +152,9 @@ def log_session_sets(session_id: int, parser: argparse.ArgumentParser) -> int:
     return 0
 
 
-def list_workouts(_args: argparse.Namespace, _parser: argparse.ArgumentParser) -> int:
-    db.init_db()
-    sessions = db.list_workout_sessions()
+def list_workouts(args: argparse.Namespace, _parser: argparse.ArgumentParser) -> int:
+    db.init_db(args.db)
+    sessions = db.list_workout_sessions(db_path=args.db)
     if not sessions:
         print("No workouts yet. Run start-workout to create one.")
         return 0
@@ -168,8 +173,8 @@ def print_set(number: int, row: sqlite3.Row) -> None:
 def list_workout(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if not 0 < args.session_id < 2**63:
         parser.error("Enter a valid workout ID.")
-    db.init_db()
-    rows = db.get_workout_details(args.session_id)
+    db.init_db(args.db)
+    rows = db.get_workout_details(args.session_id, db_path=args.db)
     if not rows:
         parser.error(f"Workout {args.session_id} does not exist. Run list-workouts to find an ID.")
 
@@ -192,9 +197,9 @@ def list_workout(args: argparse.Namespace, parser: argparse.ArgumentParser) -> i
     return 0
 
 
-def list_exercises(_args: argparse.Namespace, _parser: argparse.ArgumentParser) -> int:
-    db.init_db()
-    exercises = db.list_exercises()
+def list_exercises(args: argparse.Namespace, _parser: argparse.ArgumentParser) -> int:
+    db.init_db(args.db)
+    exercises = db.list_exercises(db_path=args.db)
     if not exercises:
         print("No exercises saved yet.")
     for exercise in exercises:
@@ -203,8 +208,8 @@ def list_exercises(_args: argparse.Namespace, _parser: argparse.ArgumentParser) 
 
 
 def exercise_history(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    db.init_db()
-    rows = db.get_exercise_history(args.exercise_name)
+    db.init_db(args.db)
+    rows = db.get_exercise_history(args.exercise_name, db_path=args.db)
     if not rows:
         parser.error(f"No exercise named {args.exercise_name!r}. Run list-exercises to find it.")
 
@@ -231,9 +236,11 @@ def edit_exercise(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
     if name == "" or category == "":
         parser.error("The exercise name and category cannot be blank.")
 
-    db.init_db()
+    db.init_db(args.db)
     try:
-        updated = db.edit_exercise(args.exercise_id, name=name, category=category)
+        updated = db.edit_exercise(
+            args.exercise_id, name=name, category=category, db_path=args.db
+        )
     except sqlite3.IntegrityError as error:
         parser.error(f"Could not edit exercise {args.exercise_id}: {error}.")
     if not updated:
@@ -246,10 +253,11 @@ def edit_set(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if args.reps is None and args.weight is None and not args.bodyweight:
         parser.error("Supply --reps, --weight, or --bodyweight to edit the set.")
 
-    db.init_db()
+    db.init_db(args.db)
     try:
         updated = db.edit_workout_set(
-            args.set_id, reps=args.reps, weight_kg=args.weight, bodyweight=args.bodyweight
+            args.set_id, reps=args.reps, weight_kg=args.weight,
+            bodyweight=args.bodyweight, db_path=args.db,
         )
     except ValueError as error:
         parser.error(str(error))
@@ -260,24 +268,24 @@ def edit_set(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
 
 
 def delete_set(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    db.init_db()
-    if not db.delete_workout_set(args.set_id):
+    db.init_db(args.db)
+    if not db.delete_workout_set(args.set_id, db_path=args.db):
         parser.error(f"Set {args.set_id} does not exist.")
     print(f"Deleted set {args.set_id}.")
     return 0
 
 
 def delete_workout(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    db.init_db()
-    if not db.delete_workout_session(args.session_id):
+    db.init_db(args.db)
+    if not db.delete_workout_session(args.session_id, db_path=args.db):
         parser.error(f"Workout {args.session_id} does not exist.")
     print(f"Deleted workout {args.session_id} and its sets.")
     return 0
 
 
 def personal_record(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    db.init_db()
-    record = db.get_exercise_weight_record(args.exercise_name)
+    db.init_db(args.db)
+    record = db.get_exercise_weight_record(args.exercise_name, db_path=args.db)
     if record is None:
         parser.error(f"No exercise named {args.exercise_name!r}.")
 
@@ -296,9 +304,9 @@ def personal_record(args: argparse.Namespace, parser: argparse.ArgumentParser) -
 
 
 def weekly_volume(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    db.init_db()
+    db.init_db(args.db)
     name = args.exercise_name.strip()
-    volume = db.get_exercise_weekly_volume(name)
+    volume = db.get_exercise_weekly_volume(name, db_path=args.db)
     if volume is None:
         parser.error(f"No exercise named {name!r}.")
 
@@ -306,9 +314,9 @@ def weekly_volume(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
     return 0
 
 
-def weight_trend(_args: argparse.Namespace, _parser: argparse.ArgumentParser) -> int:
-    db.init_db()
-    trend = db.get_body_weight_trend()
+def weight_trend(args: argparse.Namespace, _parser: argparse.ArgumentParser) -> int:
+    db.init_db(args.db)
+    trend = db.get_body_weight_trend(db_path=args.db)
     if trend is None:
         print("No body weight entries in the last 7 days.")
         return 0
@@ -330,6 +338,10 @@ def entry_id(value: str) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Log workouts in simpleTracker.")
+    parser.add_argument(
+        "--db", type=Path, default=db.DEFAULT_DB, metavar="PATH",
+        help="Use this SQLite database (default: %(default)s).",
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     start = commands.add_parser("start-workout", help="Create a workout session.")
     start.set_defaults(run=start_workout)
@@ -386,6 +398,7 @@ def main() -> int:
     weight_log.add_argument("--note", help="Optional note.")
     weight_log.set_defaults(run=log_weight)
     args = parser.parse_args()
+    args.db = args.db.expanduser()
     return args.run(args, parser)
 
 

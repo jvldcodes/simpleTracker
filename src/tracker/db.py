@@ -1,28 +1,27 @@
 import sqlite3
 from contextlib import closing
 from datetime import date, timedelta
+from importlib.resources import files
 from math import isfinite
 from pathlib import Path
 
-DEFAULT_DB = "tracker.db" #we use these constants to get the db file and the schema file for the functions
-SCHEMA_PATH = Path(__file__).resolve().parents[2]/"schema.sql" #This whole command gives us the path for schema sql 2 parents folders above
+from platformdirs import user_data_path
+
+DEFAULT_DB = user_data_path("simpletracker", appauthor=False) / "tracker.db"
 
 
 def get_connection(db_path=DEFAULT_DB):
     conn = sqlite3.connect(db_path)
-    conn.execute("PRAGMA foreign_keys = ON")#we need this command first because we aren`t reading schema at this point
-    conn.row_factory = sqlite3.Row # tells sqlite to return rows that can be accessed by column name
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.row_factory = sqlite3.Row
     return conn
 
-def init_db(db_path=DEFAULT_DB):
-    conn = get_connection(db_path)
-    schema = SCHEMA_PATH.read_text() #we read the whole schema file because it contains the instructions
-    conn.executescript(schema) #then execute the whole text as commands to create the formatted databases
-    conn.close() #close the connection
 
-#we can test these two functions by running them in a simple python command and an sqlite3 command to show the tables created:
-# PYTHONPATH=src python -c "from tracker import db; db.init_db('test.db'); db.init_db('test.db')"
-# sqlite3 test.db ".tables"
+def init_db(db_path=DEFAULT_DB):
+    Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+    schema = files("tracker").joinpath("schema.sql").read_text(encoding="utf-8")
+    with closing(get_connection(db_path)) as conn:
+        conn.executescript(schema)
 
 
 # An omitted note keeps its current value. An explicit None clears it to SQL NULL.
