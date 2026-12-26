@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0c0a">
+  <meta name="description" content="Log workout sets, reps, and weight on your phone.">
+  <title>Workout · SimpleTracker</title>
+  <link rel="manifest" href="./manifest.webmanifest?v=2">
+  <link rel="icon" href="./icons/icon-192.png?v=2">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=2">
+  <link rel="stylesheet" href="./style.css?v=2">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./">
+      <img src="./icons/icon-192.png?v=2" width="36" height="36" alt="">
+      <span>SimpleTracker</span>
+    </a>
+    <p class="connection" id="connection" hidden></p>
+  </header>
+  <main>
+    <header class="workout-header">
+      <div>
+        <time id="workout-date"></time>
+        <h1>Workout</h1>
+      </div>
+      <div id="workout-summary" class="summary" hidden>
+        <strong id="set-count">0</strong>
+        <span id="set-label">Sets</span>
+      </div>
+    </header>
+
+    <div class="workout-grid">
+      <div class="controls">
+        <section id="start-panel" aria-labelledby="start-title">
+          <h2 id="start-title">Start a workout</h2>
+          <p class="muted">Your sets are saved on this device.</p>
+          <button id="start" class="primary" type="button" disabled>Start workout</button>
+        </section>
+
+        <section id="active-panel" aria-labelledby="active-title" hidden>
+          <h2 id="active-title">Log a set</h2>
+          <form id="set-form">
+            <label for="exercise">Exercise</label>
+            <select id="exercise" required></select>
+            <p id="last-set" class="field-help" hidden></p>
+            <div class="set-inputs">
+              <div>
+                <label for="reps">Reps</label>
+                <input id="reps" type="number" min="1" step="1" inputmode="numeric" required>
+              </div>
+              <div>
+                <label for="weight">Weight <span class="muted">(kg)</span></label>
+                <input id="weight" type="number" min="0" step="any" inputmode="decimal"
+                  placeholder="Bodyweight" aria-describedby="weight-hint">
+              </div>
+            </div>
+            <p id="weight-hint" class="field-help">Leave weight blank for bodyweight.</p>
+            <button id="save-set" class="primary" type="submit">Log set</button>
+          </form>
+          <details id="exercise-details">
+            <summary>Add exercise</summary>
+            <form id="exercise-form">
+              <label for="exercise-name">Exercise name</label>
+              <div class="add-inputs">
+                <input id="exercise-name" placeholder="e.g. Cable row" required maxlength="80">
+                <button id="save-exercise" class="secondary" type="submit">Add</button>
+              </div>
+            </form>
+          </details>
+          <button id="finish" class="secondary finish" type="button">Finish workout</button>
+        </section>
+        <p id="error" class="error" role="alert" hidden></p>
+      </div>
+
+      <section class="log" aria-labelledby="log-title">
+        <h2 id="log-title">Workout log</h2>
+        <p id="log-empty" class="muted">No workout logged yet.</p>
+        <div id="exercise-log"></div>
+      </section>
+    </div>
+    <p id="announcement" class="sr-only" role="status"></p>
+  </main>
+
+  <template id="log-group-template">
+    <section class="log-group">
+      <h3></h3>
+      <table>
+        <thead><tr><th scope="col">Set</th><th scope="col">Reps</th><th scope="col">Weight</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </template>
+</body>
+</html>
